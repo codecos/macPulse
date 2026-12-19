@@ -1,0 +1,112 @@
+import Foundation
+import Combine
+import AppKit
+
+final class MonitorStore: ObservableObject {
+    @Published private(set) var snapshot: SystemSnapshot
+    @Published private(set) var history: [HistoryPoint] = []
+    @Published private(set) var isRefreshing = false
+    @Published private(set) var refreshInterval: Double
+
+    let intervals: [Double] = [1, 2, 3, 5]
+
+    private static let intervalDefaultsKey = "refreshInterval"
+    private let engine: MonitorEngine?
+    private let queue = DispatchQueue(label: "com.coo.macpulse.metrics", qos: .utility)
+    private var timer: Timer?
+    private var isSampling = false
+    private var isPreview: Bool
+
+    // MARK: - Live
+
+    init() {
+        let engine = MonitorEngine()
+        self.engine = engine
+        isPreview = false
+        refreshInterval = Self.loadInterval()
+        snapshot = engine.sample()
+        startTimer()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+            self?.refresh()
+        }
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleWake),
+            name: NSWorkspace.didWakeNotification,
+            object: nil
+        )
+    }
+
+    // MARK: - Preview / Diagnostics
+
+    init(previewSnapshot: SystemSnapshot, history: [HistoryPoint] = [], interval: Double = 2) {
+        engine = nil
+        isPreview = true
+        refreshInterval = interval
+        snapshot = previewSnapshot
+        self.history = history
+    }
+
+    deinit {
+        timer?.invalidate()
+        NotificationCenter.default.removeObserver(self)
+    }
+
+    func refresh() {
+        guard let engine, !isSampling else { return }
+        isSampling = true
+        isRefreshing = true
+        queue.async { [weak self] in
+            let next = engine.sample()
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.isSampling = false
+                self.isRefreshing = false
+                self.apply(next)
+            }
+        }
+    }
+
+    func setInterval(_ seconds: Double) {
+        guard seconds != refreshInterval else { return }
+        refreshInterval = seconds
+        UserDefaults.standard.set(seconds, forKey: Self.intervalDefaultsKey)
+        if !isPreview {
+            startTimer()
+        }
+    }
+
+    @objc private func handleWake() {
+        refresh()
+    }
+
+    private func apply(_ next: SystemSnapshot) {
+        snapshot = next
+        guard next.cpu.isWarmedUp else { return }
+        let point = HistoryPoint(
+            timestamp: next.timestamp,
+            cpu: next.cpu.totalUsage,
+            memory: next.memory.usedFraction,
+            fan: next.fans.fans.first?.speedFraction
+        )
+        history.append(point)
+        if history.count > 90 {
+            history.removeFirst(history.count - 90)
+        }
+    }
+
+    private func startTimer() {
+        timer?.invalidate()
+        let newTimer = Timer(timeInterval: refreshInterval, repeats: true) { [weak self] _ in
+            self?.refresh()
+        }
+        newTimer.tolerance = refreshInterval * 0.1
+        RunLoop.main.add(newTimer, forMode: .common)
+        timer = newTimer
+    }
+
+    private static func loadInterval() -> Double {
+        let stored = UserDefaults.standard.double(forKey: intervalDefaultsKey)
+        return [1.0, 2.0, 3.0, 5.0].contains(stored) ? stored : 2.0
+    }
+}
