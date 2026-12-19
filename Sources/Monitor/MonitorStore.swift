@@ -2,11 +2,33 @@ import Foundation
 import Combine
 import AppKit
 
+enum TopAppsMetric: String, Hashable {
+    case cpu
+    case memory
+}
+
 final class MonitorStore: ObservableObject {
     @Published private(set) var snapshot: SystemSnapshot
     @Published private(set) var history: [HistoryPoint] = []
     @Published private(set) var isRefreshing = false
     @Published private(set) var refreshInterval: Double
+    /// 面板「应用」卡片的当前指标（CPU / 内存）
+    @Published var topAppsMetric: TopAppsMetric = .cpu
+    /// 面板是否正在显示：用于开始/暂停面板内的动画
+    @Published var isPanelOpen = false {
+        didSet {
+            guard !isPreview else { return }
+            if isPanelOpen {
+                // 重复置 true 也调用 begin（其内部在计时器已运行时直接返回）
+                panelAnimation.begin(cpu: currentCPUFraction, memory: snapshot.memory.usedFraction, fan: currentFanFraction)
+            } else if oldValue {
+                panelAnimation.suspend()
+            }
+        }
+    }
+
+    /// 面板内动画（心跳 / 水箱 / 扇叶）共享模型
+    let panelAnimation = PanelAnimationModel()
 
     let intervals: [Double] = [1, 2, 3, 5]
 
@@ -25,6 +47,7 @@ final class MonitorStore: ObservableObject {
         isPreview = false
         refreshInterval = Self.loadInterval()
         snapshot = engine.sample()
+        panelAnimation.setTargets(cpu: currentCPUFraction, memory: snapshot.memory.usedFraction, fan: currentFanFraction)
         startTimer()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
             self?.refresh()
@@ -45,6 +68,26 @@ final class MonitorStore: ObservableObject {
         refreshInterval = interval
         snapshot = previewSnapshot
         self.history = history
+        isPanelOpen = true
+        panelAnimation.snap(cpu: previewCPUFraction, memory: previewSnapshot.memory.usedFraction, fan: previewFanFraction)
+    }
+
+    private var currentCPUFraction: Double {
+        snapshot.cpu.isWarmedUp ? min(1, max(0, snapshot.cpu.totalUsage)) : 0
+    }
+
+    private var currentFanFraction: Double {
+        guard snapshot.fans.isAvailable, snapshot.fans.status != FanSampler.passiveStatus else { return 0 }
+        return min(1, max(0, snapshot.fans.fans.compactMap { $0.speedFraction }.max() ?? 0))
+    }
+
+    private var previewCPUFraction: Double {
+        snapshot.cpu.isWarmedUp ? min(1, max(0, snapshot.cpu.totalUsage)) : 0
+    }
+
+    private var previewFanFraction: Double {
+        guard snapshot.fans.isAvailable, snapshot.fans.status != FanSampler.passiveStatus else { return 0 }
+        return min(1, max(0, snapshot.fans.fans.compactMap { $0.speedFraction }.max() ?? 0))
     }
 
     deinit {
@@ -82,6 +125,7 @@ final class MonitorStore: ObservableObject {
 
     private func apply(_ next: SystemSnapshot) {
         snapshot = next
+        panelAnimation.setTargets(cpu: currentCPUFraction, memory: next.memory.usedFraction, fan: currentFanFraction)
         guard next.cpu.isWarmedUp else { return }
         let point = HistoryPoint(
             timestamp: next.timestamp,

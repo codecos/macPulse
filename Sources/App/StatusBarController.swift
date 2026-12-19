@@ -13,6 +13,8 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
     private var eventMonitors: [Any] = []
     private var resignObserver: NSObjectProtocol?
     private var isPopoverVisible = false
+    private var isClosing = false
+    private var pendingShow = false
 
     init(store: MonitorStore) {
         self.store = store
@@ -114,10 +116,26 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
         }
     }
 
+    /// isPopoverVisible 表示逻辑上的“面板应显示”状态（含正在关闭动画中又重新打开的过渡态）。
     func showPopover() {
-        guard let button = statusItem.button, !isPopoverVisible else { return }
-        store.refresh()
+        guard let button = statusItem.button else { return }
         isPopoverVisible = true
+        store.isPanelOpen = true
+        store.refresh()
+        if isClosing {
+            // 上一次关闭动画尚未结束：等 didClose 到达后再真正 show，期间动画计时器保持运行
+            pendingShow = true
+            return
+        }
+        if popover.isShown {
+            installEventMonitors()
+            return
+        }
+        pendingShow = false
+        presentPopover(button)
+    }
+
+    private func presentPopover(_ button: NSStatusBarButton) {
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         NSApp.activate(ignoringOtherApps: true)
         popover.contentViewController?.view.window?.makeKey()
@@ -125,15 +143,34 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
     }
 
     private func closePopover() {
-        guard isPopoverVisible || popover.isShown else { return }
+        pendingShow = false
         isPopoverVisible = false
-        popover.performClose(nil)
+        store.isPanelOpen = false
         removeEventMonitors()
+        if popover.isShown || isClosing {
+            isClosing = true
+            popover.performClose(nil)
+        }
+    }
+
+    func popoverWillClose(_ notification: Notification) {
+        isClosing = true
     }
 
     func popoverDidClose(_ notification: Notification) {
-        isPopoverVisible = false
-        removeEventMonitors()
+        isClosing = false
+        // 关闭动画期间用户又点了打开：等这次关闭完成后重新显示，动画逻辑保持为打开
+        if pendingShow, isPopoverVisible, let button = statusItem.button {
+            pendingShow = false
+            store.isPanelOpen = true
+            presentPopover(button)
+            return
+        }
+        pendingShow = false
+        if !isPopoverVisible {
+            store.isPanelOpen = false
+            removeEventMonitors()
+        }
     }
 
     /// 监听弹窗外部点击 / Esc，实现与 transient 相同的“点击外部自动收起”，

@@ -3,7 +3,7 @@ import QuartzCore
 
 /// 菜单栏可视化视图：
 /// - CPU：滚动的心电波形，使用率越高心跳越频繁（BPM 42→140）、振幅越大
-/// - 内存：细线框内的一条水平横线，横线高度表示内存水位，颜色随内存压力变化
+/// - 内存：与面板一致的水槽（圆角水体 + 随机波面，无水槽框线），水位高度表示内存占用，颜色随压力变化
 /// - 风扇：旋转的扇叶，转速随风扇转速比例加快
 final class StatusBarMetricsView: NSView {
     static let preferredWidth: CGFloat = 94
@@ -27,6 +27,7 @@ final class StatusBarMetricsView: NSView {
     private var lastTimestamp: CFTimeInterval = 0
     private var beatPhase: CGFloat = 0
     private var fanAngle: CGFloat = 0
+    private var waveTime: Double = 0
     private var isAnimating = false
     private var wantsAnimation = false
 
@@ -163,6 +164,10 @@ final class StatusBarMetricsView: NSView {
         fanAngle += fanAngularVelocity * dtf
         fanAngle.formTruncatingRemainder(dividingBy: 2 * .pi)
         if fanAngle < 0 { fanAngle += 2 * .pi }
+
+        // 水面波动时间
+        waveTime += dt
+        if waveTime > 3600 { waveTime.formTruncatingRemainder(dividingBy: 3600) }
     }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -180,6 +185,7 @@ final class StatusBarMetricsView: NSView {
             fanFraction: fan,
             fanAvailable: fanAvailable,
             fanAngle: isAnimating ? fanAngle : Self.staticFanAngle,
+            waveTime: isAnimating ? waveTime : 0,
             dark: dark
         )
     }
@@ -204,22 +210,6 @@ final class StatusBarMetricsView: NSView {
         let b: CGFloat
     }
 
-    /// 一个心动周期的波形形状：横坐标 0…1 为周期内位置，纵坐标为归一化幅度
-    private static let ecgCycle: [(CGFloat, CGFloat)] = [
-        (0.00, 0.00),
-        (0.16, 0.00),
-        (0.21, 0.14),
-        (0.27, 0.00),
-        (0.36, 0.00),
-        (0.41, -0.30),
-        (0.50, 1.00),
-        (0.59, -0.58),
-        (0.66, 0.00),
-        (0.75, 0.26),
-        (0.83, 0.00),
-        (1.00, 0.00)
-    ]
-
     private static let traceWidth: CGFloat = 32
     private static let gap: CGFloat = 7
     private static let levelWidth: CGFloat = 26
@@ -235,6 +225,7 @@ final class StatusBarMetricsView: NSView {
         fanFraction: Double,
         fanAvailable: Bool,
         fanAngle: CGFloat,
+        waveTime: Double,
         dark: Bool
     ) {
         guard bounds.width > 0, bounds.height > 0 else { return }
@@ -256,20 +247,20 @@ final class StatusBarMetricsView: NSView {
             width: traceWidth,
             height: 20
         )
-        // 使用率越高：心动周期越短（心跳越频繁）、波形滚动越快
-        let spacing: CGFloat = isWarmedUp ? CGFloat(20.0 - 8.0 * clampedCPU) : 20.0
+        // 使用率越高：心跳越频繁（周期固定宽度，避免波形被压扁）；相位连续累积，不随刷新跳动
+        let spacing: CGFloat = 26.0
         // 静态兜底时把一次心跳摆到波形正中间
         let staticScroll = spacing * 0.5 - traceBounds.width * 0.5
         let scroll = staticScroll + beatPhase * spacing
 
-        let amplitudeFactor: CGFloat = isWarmedUp ? 0.50 + 0.50 * CGFloat(sqrt(clampedCPU)) : 0.34
+        let amplitudeFactor: CGFloat = isWarmedUp ? 0.55 + 0.45 * CGFloat(sqrt(clampedCPU)) : 0.40
         let amplitude = traceBounds.height * 0.45 * amplitudeFactor
 
         let trace = NSBezierPath()
-        trace.lineWidth = 1.8
+        trace.lineWidth = 1.6
         trace.lineCapStyle = .round
         trace.lineJoinStyle = .round
-        let step: CGFloat = 0.25
+        let step: CGFloat = 0.2
         var x: CGFloat = 0
         var started = false
         while x <= traceBounds.width + 0.001 {
@@ -294,31 +285,67 @@ final class StatusBarMetricsView: NSView {
 
         // MARK: 内存水位横线
 
-        let levelRect = CGRect(
+        // 内存水槽：与面板同款——圆角水体 + 随机波面，无外框
+        let tankRect = CGRect(
             x: startX + traceWidth + gap,
             y: centerY - 8,
             width: levelWidth,
             height: 16
         )
-        let framePath = NSBezierPath(roundedRect: levelRect.insetBy(dx: 0.5, dy: 0.5), xRadius: 4, yRadius: 4)
-        framePath.lineWidth = 1.0
-        NSColor(srgbRed: label.r, green: label.g, blue: label.b, alpha: 0.34).setStroke()
-        framePath.stroke()
-
         let memRGB = memoryColor(pressure, dark: dark)
         let memColor = NSColor(srgbRed: memRGB.r, green: memRGB.g, blue: memRGB.b, alpha: 1)
-        let innerBottom = levelRect.minY + 3
-        let innerTop = levelRect.maxY - 3
         let fraction: CGFloat = isWarmedUp ? CGFloat(clampedMemory) : 0
-        let lineY = innerBottom + (innerTop - innerBottom) * fraction
-        let lineInset: CGFloat = 4
-        let waterLine = NSBezierPath()
-        waterLine.move(to: CGPoint(x: levelRect.minX + lineInset, y: lineY))
-        waterLine.line(to: CGPoint(x: levelRect.maxX - lineInset, y: lineY))
-        waterLine.lineWidth = 2.4
-        waterLine.lineCapStyle = .round
-        memColor.withAlphaComponent(isWarmedUp ? 1.0 : 0.42).setStroke()
-        waterLine.stroke()
+        if fraction > 0.002 {
+            let corner: CGFloat = 4
+            let tankShape = NSBezierPath(roundedRect: tankRect, xRadius: corner, yRadius: corner)
+            let inner = tankRect.insetBy(dx: 2.0, dy: 2.0)
+            let levelY = inner.minY + inner.height * fraction
+            let waveAmplitude: CGFloat = 1.3
+
+            var surfacePoints: [CGPoint] = []
+            var x = inner.minX
+            while x <= inner.maxX + 0.001 {
+                let pointX = min(x, inner.maxX)
+                let offset = WaterWave.offset(x: pointX - tankRect.minX, time: waveTime, amplitude: waveAmplitude)
+                surfacePoints.append(CGPoint(x: pointX, y: levelY + offset))
+                x += 0.75
+            }
+
+            let surface = NSBezierPath()
+            if let first = surfacePoints.first {
+                surface.move(to: first)
+                for point in surfacePoints.dropFirst() { surface.line(to: point) }
+            }
+
+            let body = NSBezierPath()
+            if let first = surfacePoints.first {
+                body.move(to: first)
+                for point in surfacePoints.dropFirst() { body.line(to: point) }
+                body.line(to: CGPoint(x: inner.maxX, y: tankRect.minY - 1))
+                body.line(to: CGPoint(x: inner.minX, y: tankRect.minY - 1))
+                body.close()
+            }
+
+            NSGraphicsContext.saveGraphicsState()
+            tankShape.addClip()
+            if let gradient = NSGradient(
+                starting: memColor.withAlphaComponent(0.90),
+                ending: memColor.withAlphaComponent(0.42)
+            ) {
+                gradient.draw(in: body, angle: -90)
+            }
+            surface.lineWidth = 1.4
+            surface.lineJoinStyle = .round
+            surface.lineCapStyle = .round
+            memColor.setStroke()
+            surface.stroke()
+            NSGraphicsContext.restoreGraphicsState()
+        } else if !isWarmedUp {
+            // 采样预热阶段：显示空槽底色，不画框线
+            let tankShape = NSBezierPath(roundedRect: tankRect, xRadius: 4, yRadius: 4)
+            NSColor(srgbRed: label.r, green: label.g, blue: label.b, alpha: 0.08).setFill()
+            tankShape.fill()
+        }
 
         // MARK: 风扇（旋转扇叶）
 
@@ -398,16 +425,7 @@ final class StatusBarMetricsView: NSView {
         var u = (x + scroll).truncatingRemainder(dividingBy: spacing)
         if u < 0 { u += spacing }
         let position = u / spacing
-        for index in 1..<ecgCycle.count {
-            let lower = ecgCycle[index - 1]
-            let upper = ecgCycle[index]
-            if position <= upper.0 {
-                let span = upper.0 - lower.0
-                let t = span > 0 ? (position - lower.0) / span : 0
-                return lower.1 + (upper.1 - lower.1) * t
-            }
-        }
-        return 0
+        return CGFloat(ECGShape.value(at: Double(position)))
     }
 
     private static func interpolate(_ stops: [(Double, RGB)], at value: Double) -> RGB {
@@ -451,7 +469,7 @@ final class StatusBarMetricsView: NSView {
     private static func memoryColor(_ pressure: PressureLevel, dark: Bool) -> RGB {
         switch pressure {
         case .normal:
-            return dark ? RGB(r: 0.36, g: 0.86, b: 0.55) : RGB(r: 0.16, g: 0.68, b: 0.40)
+            return dark ? RGB(r: 0.36, g: 0.64, b: 1.00) : RGB(r: 0.00, g: 0.48, b: 0.96)
         case .warning:
             return dark ? RGB(r: 0.99, g: 0.76, b: 0.26) : RGB(r: 0.88, g: 0.56, b: 0.03)
         case .critical:
@@ -472,6 +490,7 @@ final class StatusBarMetricsView: NSView {
         fanFraction: Double = 0,
         fanAvailable: Bool = true,
         fanAngle: CGFloat = staticFanAngle,
+        waveTime: Double = 0.9,
         dark: Bool
     ) -> NSImage? {
         let size = CGSize(width: width, height: height)
@@ -503,6 +522,7 @@ final class StatusBarMetricsView: NSView {
                 fanFraction: fanFraction,
                 fanAvailable: fanAvailable,
                 fanAngle: fanAngle,
+                waveTime: waveTime,
                 dark: dark
             )
             context.flushGraphics()
