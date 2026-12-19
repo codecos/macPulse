@@ -159,7 +159,7 @@ final class StatusBarMetricsView: NSView {
         }
 
         // 扇叶角速度再经过一层低通，限制角加速度，避免转速样本变化引起抽搐
-        let targetOmega: CGFloat = fanAvailable ? 0.9 + 5.4 * CGFloat(smoothedFan) : 0
+        let targetOmega: CGFloat = fanAvailable ? CGFloat(FanVisual.angularVelocity(fraction: smoothedFan)) : 0
         fanAngularVelocity = lowPass(fanAngularVelocity, targetOmega, dt: dt, timeConstant: 0.6)
         fanAngle += fanAngularVelocity * dtf
         fanAngle.formTruncatingRemainder(dividingBy: 2 * .pi)

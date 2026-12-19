@@ -3,7 +3,16 @@ import AppKit
 import Combine
 import QuartzCore
 
-/// 面板内动画状态：由 CADisplayLink 驱动，连续累积相位与角度，
+/// 风扇动画参数：扇叶角速度（弧度/秒）随风扇转速占量程的比例非线性增大，
+/// 空闲（1000/5000）转得慢，转速越高区别越明显，高速时明显加速。
+enum FanVisual {
+    static func angularVelocity(fraction: Double) -> Double {
+        let f = min(1, max(0, fraction))
+        return 0.55 + 7.0 * pow(f, 1.2)
+    }
+}
+
+/// 面板内动画状态：由定时间隔驱动，连续累积相位与角度，
 /// 输入值只作为平滑后的目标，避免每次快照刷新时画面跳变。
 struct PanelAnimationState {
     var beatPhase: Double = 0.10
@@ -44,7 +53,7 @@ final class PanelAnimationModel: ObservableObject {
         smoothedCPU = targetCPU
         smoothedMemory = targetMemory
         smoothedFan = targetFan
-        fanOmega = 0.9 + 5.4 * smoothedFan
+        fanOmega = FanVisual.angularVelocity(fraction: smoothedFan)
         state.cpu = smoothedCPU
         state.memory = smoothedMemory
         state.fan = smoothedFan
@@ -63,7 +72,7 @@ final class PanelAnimationModel: ObservableObject {
         smoothedCPU = targetCPU
         smoothedMemory = targetMemory
         smoothedFan = targetFan
-        fanOmega = 0.9 + 5.4 * smoothedFan
+        fanOmega = FanVisual.angularVelocity(fraction: smoothedFan)
         state.cpu = smoothedCPU
         state.memory = smoothedMemory
         state.fan = smoothedFan
@@ -115,7 +124,7 @@ final class PanelAnimationModel: ObservableObject {
         beat.formTruncatingRemainder(dividingBy: 1.0)
 
         // 扇叶角速度再平滑一层，避免转速样本变化导致忽快忽慢
-        let omegaTarget = 0.9 + 5.4 * smoothedFan
+        let omegaTarget = FanVisual.angularVelocity(fraction: smoothedFan)
         fanOmega = lowPass(fanOmega, omegaTarget, dt: dt, tau: 0.6)
         var angle = state.fanAngle + fanOmega * dt
         angle.formTruncatingRemainder(dividingBy: 2 * Double.pi)
