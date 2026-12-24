@@ -262,6 +262,16 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
         intervalRoot.submenu = submenu
         menu.addItem(intervalRoot)
 
+        store.refreshLaunchAtLoginState()
+        let launch = NSMenuItem(
+            title: store.launchAtLoginNeedsApproval ? "开机自动启动（需在系统设置中允许）" : "开机自动启动",
+            action: #selector(menuToggleLaunchAtLogin(_:)),
+            keyEquivalent: ""
+        )
+        launch.target = self
+        launch.state = store.launchAtLogin ? .on : .off
+        menu.addItem(launch)
+
         menu.addItem(.separator())
 
         let quit = NSMenuItem(title: "退出 MacPulse", action: #selector(menuQuit), keyEquivalent: "q")
@@ -279,6 +289,15 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
         if let number = sender.representedObject as? NSNumber {
             store.setInterval(number.doubleValue)
         }
+    }
+
+    @objc private func menuToggleLaunchAtLogin(_ sender: NSMenuItem) {
+        if store.launchAtLoginNeedsApproval {
+            // 系统要求用户手动确认：打开登录项设置页面
+            LaunchAtLogin.openLoginItemsSettings()
+            return
+        }
+        store.setLaunchAtLogin(!store.launchAtLogin)
     }
 
     @objc private func menuQuit() { NSApp.terminate(nil) }

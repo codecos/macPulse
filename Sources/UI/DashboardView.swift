@@ -630,23 +630,31 @@ private struct FooterBar: View {
 
             Menu {
                 ForEach(store.intervals, id: \.self) { seconds in
-                    Button {
-                        store.setInterval(seconds)
-                    } label: {
-                        if abs(store.refreshInterval - seconds) < 0.01 {
-                            Label("每 \(Int(seconds)) 秒", systemImage: "checkmark")
+                    Toggle("每 \(Int(seconds)) 秒", isOn: Binding(
+                        get: { abs(store.refreshInterval - seconds) < 0.01 },
+                        set: { enabled in
+                            if enabled { store.setInterval(seconds) }
+                        }
+                    ))
+                }
+                Divider()
+                Toggle("开机自动启动", isOn: Binding(
+                    get: { store.launchAtLogin },
+                    set: { enabled in
+                        if store.launchAtLoginNeedsApproval {
+                            LaunchAtLogin.openLoginItemsSettings()
                         } else {
-                            Text("每 \(Int(seconds)) 秒")
+                            store.setLaunchAtLogin(enabled)
                         }
                     }
-                }
+                ))
             } label: {
                 icon("clock")
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .fixedSize()
-            .help("刷新间隔：每 \(Int(store.refreshInterval)) 秒")
+            .help("刷新间隔：每 \(Int(store.refreshInterval)) 秒 · 开机自动启动：\(store.launchAtLogin ? "已开启" : "未开启")")
 
             Button {
                 store.refresh()

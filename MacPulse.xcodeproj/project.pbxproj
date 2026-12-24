@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		00B2568FF7DB3069F9A205CF /* LaunchAtLogin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12C50675CA35E193D35A1EC2 /* LaunchAtLogin.swift */; };
 		0B22704EDD59252626D41D44 /* SystemInfoProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4B944FFDF11CE7CAC76C1A3 /* SystemInfoProvider.swift */; };
 		13EA9F90409D1038CD0074F1 /* WaterWave.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8E4BFD5AC59727816D49572 /* WaterWave.swift */; };
 		23D72E5CFB3F5B2B7B6A3ACE /* StatusBarController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23CFCCBAFF9458028CAC0AFC /* StatusBarController.swift */; };
@@ -38,6 +39,7 @@
 		065E88F687FA2B136D54C05A /* MacPulse.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MacPulse.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		0A056C926033EFE927D89306 /* MonitorStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MonitorStore.swift; sourceTree = "<group>"; };
 		0A57E7EFBA3D19E47B273ABE /* CPUSampler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CPUSampler.swift; sourceTree = "<group>"; };
+		12C50675CA35E193D35A1EC2 /* LaunchAtLogin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchAtLogin.swift; sourceTree = "<group>"; };
 		212F88B72B09A8396879C844 /* Sysctl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sysctl.swift; sourceTree = "<group>"; };
 		23CFCCBAFF9458028CAC0AFC /* StatusBarController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusBarController.swift; sourceTree = "<group>"; };
 		4A099651D471A4DF4269049C /* FanSampler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FanSampler.swift; sourceTree = "<group>"; };
@@ -96,6 +98,7 @@
 			children = (
 				0A57E7EFBA3D19E47B273ABE /* CPUSampler.swift */,
 				4A099651D471A4DF4269049C /* FanSampler.swift */,
+				12C50675CA35E193D35A1EC2 /* LaunchAtLogin.swift */,
 				BACA58615B7A8DF23175BF40 /* MemorySampler.swift */,
 				6E4FDB5F7E4C29B21A38F999 /* ProcessSampler.swift */,
 				AA6CD4261671C63D9D1F6842 /* SMCService.swift */,
@@ -247,6 +250,7 @@
 				B20977260F8A467DDB6D842A /* ECGShape.swift in Sources */,
 				6A46EC9173D41AE3167BC98E /* FanSampler.swift in Sources */,
 				49B1F41F8983E642DA2CB879 /* Formatting.swift in Sources */,
+				00B2568FF7DB3069F9A205CF /* LaunchAtLogin.swift in Sources */,
 				3D06599F40285A24BE15F799 /* MemorySampler.swift in Sources */,
 				898D434D686CF15436BEEC43 /* MockData.swift in Sources */,
 				4B8B146E33102A3A0F2B0381 /* MonitorEngine.swift in Sources */,

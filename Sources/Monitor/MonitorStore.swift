@@ -14,6 +14,10 @@ final class MonitorStore: ObservableObject {
     @Published private(set) var refreshInterval: Double
     /// 面板「应用」卡片的当前指标（CPU / 内存）
     @Published var topAppsMetric: TopAppsMetric = .cpu
+    /// 是否已开启开机自动启动（登录项）
+    @Published private(set) var launchAtLogin: Bool = LaunchAtLogin.isEnabled
+    /// 已注册但需要用户在系统设置里允许
+    @Published private(set) var launchAtLoginNeedsApproval: Bool = LaunchAtLogin.requiresApproval
     /// 面板是否正在显示：用于开始/暂停面板内的动画
     @Published var isPanelOpen = false {
         didSet {
@@ -121,6 +125,25 @@ final class MonitorStore: ObservableObject {
 
     @objc private func handleWake() {
         refresh()
+    }
+
+    /// 重新读取开机启动状态（系统设置可能被外部修改）
+    func refreshLaunchAtLoginState() {
+        launchAtLogin = LaunchAtLogin.isEnabled
+        launchAtLoginNeedsApproval = LaunchAtLogin.requiresApproval
+    }
+
+    /// 切换开机自动启动
+    func setLaunchAtLogin(_ enabled: Bool) {
+        let error = LaunchAtLogin.setEnabled(enabled)
+        refreshLaunchAtLoginState()
+        guard let error else { return }
+        let alert = NSAlert()
+        alert.messageText = enabled ? "无法开启开机自动启动" : "无法关闭开机自动启动"
+        alert.informativeText = error
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "好")
+        alert.runModal()
     }
 
     private func apply(_ next: SystemSnapshot) {
